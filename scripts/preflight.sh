@@ -19,6 +19,7 @@ required_files=(
   .github/workflows/firefox-angle-arm64.yml
   scripts/prepare.sh
   scripts/vendor-angle.sh
+  scripts/install-gn.sh
   scripts/build.sh
   scripts/package.sh
   scripts/verify-angle.sh
