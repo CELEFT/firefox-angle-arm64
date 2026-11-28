@@ -67,7 +67,15 @@
  def prune_unused_files(angle_src_dir: Path, gn_configs) -> None:
      print("Pruning unused files")
  
-@@ -178,6 +193,8 @@
+@@ -98,6 +113,7 @@
+     required_files = {
+         Path("LICENSE"),
+         Path("src/third_party/khronos/GL/wglext.h"),
++        Path("third_party/vulkan-loader/src/BUILD.gn"),
+     }
+ 
+     # Headers included by Vulkan's C API are not all listed in its GN target.
+@@ -178,6 +194,8 @@
          args.tmpextractdir, args.vendor_dir, symlinks=True, dirs_exist_ok=True
      )
  
