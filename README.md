@@ -82,6 +82,7 @@ export FIREFOX_TAG=FIREFOX_161_0_RELEASE
 
 `prepare.sh` 会解析 `gfx/angle/moz.yaml` 中的固定 revision，重新执行 ANGLE vendoring，
 为 Linux ARM64 + X11 生成 `libEGL_angle.so` / `libGLESv2_angle.so` 的构建图。
+GN 生成器由 Debian/Ubuntu 的 `generate-ninja` 软件包提供（命令名 `gn`）。
 
 产物位于 `artifacts/`。执行环境应为本机或 CI 的 **ARM64 Linux**；不建议使用 QEMU 完成
 整个 Firefox 构建。

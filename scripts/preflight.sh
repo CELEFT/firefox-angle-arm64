@@ -99,7 +99,7 @@ if [[ "$mode" == "--for-build" ]]; then
   fi
 
   echo "==> checking build tools"
-  for tool in hg patch python3 tar xz file; do
+  for tool in hg patch python3 tar xz file gn; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       echo "ERROR: required build tool is not installed: $tool" >&2
       exit 1
