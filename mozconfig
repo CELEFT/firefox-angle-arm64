@@ -1,0 +1,12 @@
+# Firefox 161 ARM64 / ANGLE Vulkan target
+# Full Firefox build: run this on native ARM64 Linux, not under QEMU.
+
+ac_add_options --enable-application=browser
+
+ac_add_options --enable-optimize
+ac_add_options --disable-debug
+ac_add_options --disable-tests
+
+ac_add_options --enable-linker=lld
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-arm64

@@ -1,0 +1,14 @@
+# Firefox build outputs
+firefox-src/
+.mozbuild/
+.ccache/
+obj-*/
+artifacts/
+verify-root/
+build/
+source-info.txt
+
+# Local tooling
+*.log
+*.swp
+.DS_Store
