@@ -8,7 +8,7 @@
      "mac": "//:libEGL",
      "win": "//:libEGL"
    },
-@@ -37,6 +38,15 @@
+@@ -37,6 +38,16 @@
        "angle_build_vulkan_system_info": true,
        "angle_shared_libvulkan": false
      },
@@ -18,12 +18,64 @@
 +      "angle_enable_vulkan": true,
 +      "angle_enable_vulkan_validation_layers": false,
 +      "angle_enable_null": false,
++      "angle_enable_swiftshader": false,
 +      "angle_enable_wgpu": false,
 +      "angle_use_wayland": false
 +    },
      "mac": {
        "angle_enable_metal": true,
        "angle_enable_msl": true
+--- a/third_party/build_overrides/angle.gni
++++ b/third_party/build_overrides/angle.gni
+@@ -3,4 +3,5 @@
+ angle_root = "//angle"
+ angle_spirv_headers_dir = "//angle/third_party/spirv-headers/src"
+ angle_spirv_tools_dir = "//angle/third_party/spirv-tools/src"
++angle_vulkan_memory_allocator_dir = "//angle/third_party/vulkan_memory_allocator"
+ angle_zlib_compression_utils_dir = "//angle/third_party/zlib/google"
+--- a/python/mozbuild/mozbuild/vendor/host_angle.py
++++ b/python/mozbuild/mozbuild/vendor/host_angle.py
+@@ -23,6 +23,7 @@
+     "third_party/spirv-headers/src",
+     "third_party/spirv-tools/src",
+     "third_party/vulkan-headers/src",
++    "third_party/vulkan_memory_allocator",
+ )
+ GOOGLESOURCE_HOST_SUFFIX = ".googlesource.com"
+ 
+--- a/gfx/angle/update-angle.py
++++ b/gfx/angle/update-angle.py
+@@ -91,6 +91,21 @@
+             sys.exit(1)
+ 
+ 
++def create_vulkan_loader_stub(angle_src_dir: Path) -> None:
++    """Provide the GN target ANGLE expects from a standalone Vulkan loader.
++
++    Firefox uses the Vulkan loader already installed on the target system and
++    only needs this label to exist while generating the build graph.
++    """
++    build_file = angle_src_dir / "third_party/vulkan-loader/src/BUILD.gn"
++    build_file.parent.mkdir(parents=True, exist_ok=True)
++    build_file.write_text(
++        'group("libvulkan") {\n'
++        '}\n',
++        encoding="utf-8",
++    )
++
++
+ def prune_unused_files(angle_src_dir: Path, gn_configs) -> None:
+     print("Pruning unused files")
+ 
+@@ -178,6 +193,8 @@
+         args.tmpextractdir, args.vendor_dir, symlinks=True, dirs_exist_ok=True
+     )
+ 
++    create_vulkan_loader_stub(args.vendor_dir)
++
+     with open(GN_CONFIG) as fh:
+         config = mozfile.json.load(fh)
+     gn_configs, mozbuild_results = zip(
 --- /dev/null
 +++ b/gfx/angle/patches/0019-angle-linux-shared-library-suffix.patch
 @@ -0,0 +1,26 @@

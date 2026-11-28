@@ -82,6 +82,8 @@ export FIREFOX_TAG=FIREFOX_161_0_RELEASE
 
 `prepare.sh` 会解析 `gfx/angle/moz.yaml` 中的固定 revision，重新执行 ANGLE vendoring，
 为 Linux ARM64 + X11 生成 `libEGL_angle.so` / `libGLESv2_angle.so` 的构建图。
+vendoring 同时拉取 `VulkanMemoryAllocator` 依赖；Vulkan Loader 使用目标系统已有的
+`libvulkan.so.1`，只补一个 GN 生成阶段所需的 loader target 占位。
 CI 通过 `scripts/install-gn.sh` 下载并校验固定版本的 ARM64 GN。
 Ubuntu 24.04 自带的 GN 1000 太旧，无法解析 Firefox 161 所 vendoring 的
 Chromium build 文件。ANGLE vendoring 补丁 `0020` 同时保留旧 allowlist 变量名兼容。

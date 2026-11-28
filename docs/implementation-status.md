@@ -22,7 +22,8 @@
 2. `0001` 加入 Linux `libEGL` GN target，并新增 ANGLE vendoring 补丁，使 Linux
    共享库使用 `_angle` 后缀。
 3. `prepare.sh` 执行 `mach vendor`，重新生成 Linux ARM64 + Vulkan 的
-   `third_party/angle` moz.build 文件。
+   `third_party/angle` moz.build 文件；同时加入 `VulkanMemoryAllocator`
+   依赖，并为系统 Vulkan Loader 补 GN target 占位。
 4. `0002` 让 `GLLibraryEGL` 能独立加载 `libEGL_angle.so` /
    `libGLESv2_angle.so`，并显式请求 ANGLE Vulkan/X11 display。
 5. `0003` 增加 `CreateHeadlessANGLE`，由 `MOZ_WEBGL_ANGLE=1` 选择。

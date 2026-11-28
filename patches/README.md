@@ -10,7 +10,8 @@
 0003-webgl-angle-provider.patch
 ```
 
-`0001` 还会新增两个 ANGLE vendoring 补丁：
+`0001` 还会修改 ANGLE 的 Linux 构建配置、`mach vendor` 依赖列表和
+GN 生成脚本，并新增两个 ANGLE vendoring 补丁：
 
 ```text
 gfx/angle/patches/0019-angle-linux-shared-library-suffix.patch
