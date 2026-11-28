@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install validation dependencies
         run: |
@@ -72,7 +72,7 @@ jobs:
           PY
 
   build:
-    name: Build Firefox ${{ inputs.firefox_tag }} on ARM64
+    name: Build Firefox on ARM64
     if: github.event_name == 'workflow_dispatch' && inputs.run_build
     needs: validate
     runs-on: ubuntu-24.04-arm
@@ -87,7 +87,7 @@ jobs:
       BUILD_JOBS: ${{ inputs.build_jobs }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Show runner details
         run: |
