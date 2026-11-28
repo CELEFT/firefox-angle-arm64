@@ -53,3 +53,29 @@
 +       angle_libs_suffix = "_angle"
 +     } else {
 +       angle_libs_suffix = ""
+--- /dev/null
++++ b/gfx/angle/patches/0020-angle-gn-legacy-allowlist.patch
+@@ -0,0 +1,23 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Firefox ANGLE ARM64 build
++Date: Sat, 28 Nov 2026 00:00:00 +0000
++Subject: [PATCH] Use the legacy GN exec-script allowlist variable name
++
++Ubuntu 24.04 ships GN 1000, which predates the rename of
++exec_script_whitelist to exec_script_allowlist. Newer GN accepts the
++legacy name as a synonym, so use it for the CI toolchain.
++---
++ .gn | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++--- a/.gn
+++++ b/.gn
++@@ -25,7 +25,7 @@
++ # These are the list of GN files that run exec_script. This allowlist exists
++ # to force additional review for new uses of exec_script, which is strongly
++ # discouraged except for gypi_to_gn calls.
++-exec_script_allowlist = angle_dotfile_settings.exec_script_allowlist +
+++exec_script_whitelist = angle_dotfile_settings.exec_script_allowlist +
++                         build_dotfile_settings.exec_script_allowlist +
++                         [
++                           "//chromium/build/config/sysroot.gni",

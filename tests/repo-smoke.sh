@@ -16,6 +16,8 @@ fi
 grep -Fq 'MOZ_WEBGL_ANGLE' patches/0003-webgl-angle-provider.patch
 grep -Fq 'LOCAL_EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE' \
   patches/0002-gecko-isolated-angle-loader.patch
+grep -Fq '0020-angle-gn-legacy-allowlist.patch' \
+  patches/0001-angle-linux-vulkan-build.patch
 
 set +e
 "$ROOT_DIR/scripts/preflight.sh" --for-build >/tmp/firefox-angle-preflight-build.log 2>&1

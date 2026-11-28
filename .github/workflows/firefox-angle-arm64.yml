@@ -139,7 +139,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: firefox-src
-          key: firefox-src-${{ inputs.firefox_tag }}-${{ hashFiles('scripts/prepare.sh', 'patches/**') }}
+          key: firefox-src-${{ inputs.firefox_tag }}-v1
+          restore-keys: |
+            firefox-src-${{ inputs.firefox_tag }}-
 
       - name: Prepare Firefox source and apply patches
         run: ./scripts/prepare.sh
