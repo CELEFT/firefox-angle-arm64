@@ -50,7 +50,7 @@ done < <("${hg_cmd[@]}" -R "$SRC_DIR" status --unknown --no-status --print0)
 firefox_node=$("${hg_cmd[@]}" -R "$SRC_DIR" log -r "$FIREFOX_TAG" -T '{node}')
 echo "    node: $firefox_node"
 
-echo "==> applying ANGLE integration patches"
+echo "==> applying Firefox-side ANGLE integration patches"
 shopt -s nullglob
 patch_files=("$ROOT_DIR"/patches/*.patch)
 for patch_file in "${patch_files[@]}"; do
@@ -58,11 +58,23 @@ for patch_file in "${patch_files[@]}"; do
   patch --batch --forward --fuzz=0 -p"$PATCH_STRIP" -d "$SRC_DIR" < "$patch_file"
 done
 
+"$ROOT_DIR/scripts/vendor-angle.sh"
+
+angle_revision=$(python3 - "$SRC_DIR/gfx/angle/moz.yaml" <<'PY'
+import re
+import sys
+text = open(sys.argv[1], encoding="utf-8").read()
+match = re.search(r"^\s*revision:\s*([0-9a-f]{40})\s*$", text, re.MULTILINE)
+print(match.group(1) if match else "unknown")
+PY
+)
+
 mkdir -p "$ROOT_DIR/build"
 {
   printf 'firefox_repo=%s\n' "$FIREFOX_REPO"
   printf 'firefox_tag=%s\n' "$FIREFOX_TAG"
   printf 'firefox_node=%s\n' "$firefox_node"
+  printf 'angle_revision=%s\n' "$angle_revision"
   printf 'patches=%s\n' "${#patch_files[@]}"
   printf 'prepared_at_utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$ROOT_DIR/build/source-info.txt"

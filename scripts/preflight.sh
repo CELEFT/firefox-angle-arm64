@@ -18,9 +18,13 @@ required_files=(
   patches/README.md
   .github/workflows/firefox-angle-arm64.yml
   scripts/prepare.sh
+  scripts/vendor-angle.sh
   scripts/build.sh
   scripts/package.sh
   scripts/verify-angle.sh
+  patches/0001-angle-linux-vulkan-build.patch
+  patches/0002-gecko-isolated-angle-loader.patch
+  patches/0003-webgl-angle-provider.patch
 )
 
 echo "==> checking required files"
@@ -83,9 +87,19 @@ if [[ "$mode" == "--for-build" ]]; then
     fi
     printf '      %s\n' "${patch_file#"$ROOT_DIR"/}"
   done
+  if ! grep -Fq '"linux": "//:libEGL"' \
+      patches/0001-angle-linux-vulkan-build.patch; then
+    echo "ERROR: Linux ANGLE target is missing from patch 0001" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'LOCAL_EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE' \
+      patches/0002-gecko-isolated-angle-loader.patch; then
+    echo "ERROR: ANGLE Vulkan display code is missing from patch 0002" >&2
+    exit 1
+  fi
 
   echo "==> checking build tools"
-  for tool in hg patch tar xz file; do
+  for tool in hg patch python3 tar xz file; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       echo "ERROR: required build tool is not installed: $tool" >&2
       exit 1

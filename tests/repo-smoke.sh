@@ -8,10 +8,26 @@ cd "$ROOT_DIR"
 grep -Fq 'ANGLE Vulkan' README.md
 grep -Fq 'WebRender' docs/firefox-161-angle-vulkan-design.md
 
-if "$ROOT_DIR/scripts/preflight.sh" --for-build >/tmp/firefox-angle-preflight-build.log 2>&1; then
-  echo "ERROR: --for-build unexpectedly passed without patch files" >&2
+mapfile -t patch_files < <(find patches -maxdepth 1 -type f -name '*.patch' | sort)
+if (( ${#patch_files[@]} < 3 )); then
+  echo "ERROR: expected at least three Firefox-side patches" >&2
   exit 1
 fi
-grep -Fq 'no patches/*.patch found' /tmp/firefox-angle-preflight-build.log
+grep -Fq 'MOZ_WEBGL_ANGLE' patches/0003-webgl-angle-provider.patch
+grep -Fq 'LOCAL_EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE' \
+  patches/0002-gecko-isolated-angle-loader.patch
 
-echo "OK: repository smoke test passed"
+set +e
+"$ROOT_DIR/scripts/preflight.sh" --for-build >/tmp/firefox-angle-preflight-build.log 2>&1
+build_rc=$?
+set -e
+grep -Fq "found ${#patch_files[@]} patch file(s)" \
+  /tmp/firefox-angle-preflight-build.log
+if command -v hg >/dev/null 2>&1 && command -v file >/dev/null 2>&1; then
+  if (( build_rc != 0 )); then
+    cat /tmp/firefox-angle-preflight-build.log >&2
+    exit 1
+  fi
+fi
+
+echo "OK: repository smoke test passed with ${#patch_files[@]} patch files"

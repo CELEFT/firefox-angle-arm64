@@ -1,0 +1,55 @@
+--- a/gfx/angle/gn-configs/angle.json
++++ b/gfx/angle/gn-configs/angle.json
+@@ -6,6 +6,7 @@
+   "gn_target": {
+     "*": "//:translator",
+     "android": "//:libEGL",
++    "linux": "//:libEGL",
+     "mac": "//:libEGL",
+     "win": "//:libEGL"
+   },
+@@ -37,6 +38,15 @@
+       "angle_build_vulkan_system_info": true,
+       "angle_shared_libvulkan": false
+     },
++    "linux": {
++      "angle_build_vulkan_system_info": false,
++      "angle_enable_gl": false,
++      "angle_enable_vulkan": true,
++      "angle_enable_vulkan_validation_layers": false,
++      "angle_enable_null": false,
++      "angle_enable_wgpu": false,
++      "angle_use_wayland": false
++    },
+     "mac": {
+       "angle_enable_metal": true,
+       "angle_enable_msl": true
+--- /dev/null
++++ b/gfx/angle/patches/0019-angle-linux-shared-library-suffix.patch
+@@ -0,0 +1,26 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Firefox ANGLE ARM64 build
++Date: Sat, 28 Nov 2026 00:00:00 +0000
++Subject: [PATCH] Use the _angle shared-library suffix on Linux
++
++This keeps the bundled ANGLE EGL/GLESv2 libraries from colliding with
++the system EGL/GLESv2 libraries used by the native WebRender path.
++---
++ gni/angle.gni | 5 +++--
++ 1 file changed, 2 insertions(+), 3 deletions(-)
++
++--- a/gni/angle.gni
+++++ b/gni/angle.gni
++@@ -195,9 +195,10 @@
++ 
++   angle_is_msvc = is_win && !is_clang
++ 
++-  # Default to using "_angle" suffix on Android
+++  # Use the "_angle" suffix on Android and Linux so the bundled EGL/GLESv2
+++  # libraries cannot collide with the system EGL/GLESv2 libraries.
++   if (!defined(angle_libs_suffix)) {
++-    if (is_android) {
+++    if (is_android || is_linux) {
++       angle_libs_suffix = "_angle"
++     } else {
++       angle_libs_suffix = ""

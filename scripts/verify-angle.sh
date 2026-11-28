@@ -10,20 +10,25 @@ if [[ ! -x "$DIST_DIR/bin/firefox" ]]; then
   exit 1
 fi
 
-mapfile -t egl_libs < <(find "$DIST_DIR" -type f -name 'libEGL.so*' -print | sort)
-mapfile -t gles_libs < <(find "$DIST_DIR" -type f -name 'libGLESv2.so*' -print | sort)
+mapfile -t egl_libs < <(find "$DIST_DIR" -type f -name 'libEGL_angle.so*' -print | sort)
+mapfile -t gles_libs < <(find "$DIST_DIR" -type f -name 'libGLESv2_angle.so*' -print | sort)
 
 if (( ${#egl_libs[@]} == 0 )); then
-  echo "ERROR: packaged libEGL.so was not found under $DIST_DIR" >&2
+  echo "ERROR: packaged libEGL_angle.so was not found under $DIST_DIR" >&2
   echo "This usually means the ANGLE patch set did not package the runtime libraries." >&2
   exit 1
 fi
 if (( ${#gles_libs[@]} == 0 )); then
-  echo "ERROR: packaged libGLESv2.so was not found under $DIST_DIR" >&2
+  echo "ERROR: packaged libGLESv2_angle.so was not found under $DIST_DIR" >&2
   exit 1
 fi
 
 printf '==> Firefox binary: %s\n' "$DIST_DIR/bin/firefox"
+if [[ -x "$DIST_DIR/firefox-angle" ]]; then
+  printf '==> ANGLE launcher: %s\n' "$DIST_DIR/firefox-angle"
+else
+  printf '%s\n' '==> ANGLE launcher: not present (raw dist check)'
+fi
 printf '==> ANGLE EGL libraries:\n'
 printf '    %s\n' "${egl_libs[@]}"
 printf '==> ANGLE GLES libraries:\n'

@@ -1,0 +1,77 @@
+--- a/gfx/gl/GLContextProviderImpl.h
++++ b/gfx/gl/GLContextProviderImpl.h
+@@ -15,6 +15,13 @@
+ 
+ class GL_CONTEXT_PROVIDER_NAME {
+  public:
++#if defined(GL_CONTEXT_PROVIDER_EGL) && defined(MOZ_WIDGET_GTK)
++  // Create a headless context from the bundled ANGLE EGL/GLES pair without
++  // changing the default EGL implementation used by WebRender.
++  static already_AddRefed<GLContext> CreateHeadlessANGLE(
++      const GLContextCreateDesc&, nsACString* const out_failureId);
++#endif
++
+   /**
+    * Create a context that renders to the surface of the widget represented by
+    * the compositor widget that is passed in. The context is always created
+--- a/gfx/gl/GLContextProviderEGL.cpp
++++ b/gfx/gl/GLContextProviderEGL.cpp
+@@ -1289,6 +1289,28 @@
+   return ret.forget();
+ }
+ 
++#if defined(MOZ_WIDGET_GTK)
++/* static */
++already_AddRefed<GLContext> GLContextProviderEGL::CreateHeadlessANGLE(
++    const GLContextCreateDesc& desc, nsACString* const out_failureId) {
++  if (desc.flags & CreateContextFlags::FORBID_HARDWARE) {
++    *out_failureId = "FEATURE_FAILURE_ANGLE_SOFTWARE_UNSUPPORTED"_ns;
++    return nullptr;
++  }
++
++  const auto lib = GLLibraryEGL::GetANGLE(out_failureId);
++  if (!lib) {
++    return nullptr;
++  }
++  const auto display = lib->DefaultDisplay(out_failureId);
++  if (!display) {
++    return nullptr;
++  }
++  auto ret = GLContextEGL::CreateWithoutSurface(display, desc, out_failureId);
++  return ret.forget();
++}
++#endif
++
+ #ifdef MOZ_WIDGET_ANDROID
+ /* static */
+ already_AddRefed<GLContext> GLContextProviderEGL::CreateHeadlessNative(
+--- a/dom/canvas/WebGLContext.cpp
++++ b/dom/canvas/WebGLContext.cpp
+@@ -365,6 +365,14 @@
+     tryNativeGL = false;
+     tryANGLE = true;
+   }
++#elif defined(MOZ_WIDGET_GTK)
++  // Opt-in Linux ANGLE Vulkan path. Native EGL remains the default so
++  // WebRender's compositor path is not switched to ANGLE implicitly.
++  const bool forceLinuxAngle = !!PR_GetEnv("MOZ_WEBGL_ANGLE");
++  if (forceLinuxAngle) {
++    tryNativeGL = false;
++    tryANGLE = true;
++  }
+ #endif
+ 
+   if (tryNativeGL && !forceEnabled) {
+@@ -405,6 +413,12 @@
+     }
+ 
+     if (tryANGLE) {
++#if defined(MOZ_WIDGET_GTK)
++      if (forceLinuxAngle) {
++        return fnCreate(&gl::GLContextProviderEGL::CreateHeadlessANGLE,
++                        "tryANGLE");
++      }
++#endif
+       return fnCreate(&gl::GLContextProviderEGL::CreateHeadless, "tryANGLE");
+     }
+     return nullptr;

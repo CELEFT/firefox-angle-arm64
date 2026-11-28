@@ -54,7 +54,7 @@ jobs:
           sudo apt-get install -y python3-yaml shellcheck
 
       - name: Check shell scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh tests/*.sh
 
       - name: Validate repository contract
         run: ./scripts/preflight.sh
@@ -76,23 +76,28 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.run_build
     needs: validate
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 360
+    timeout-minutes: 480
     env:
       FIREFOX_TAG: ${{ inputs.firefox_tag }}
       FIREFOX_SRC_DIR: ${{ github.workspace }}/firefox-src
       MOZCONFIG: ${{ github.workspace }}/mozconfig
       MOZBUILD_STATE_PATH: ${{ github.workspace }}/.mozbuild
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 8G
+      CCACHE_MAXSIZE: 4G
+      VENDOR_ANGLE: "1"
       BUILD_JOBS: ${{ inputs.build_jobs }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
 
-      - name: Show runner details
+      - name: Show runner details and free disk space
         run: |
           uname -a
           nproc
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo apt-get clean
           df -h
 
       - name: Install base build dependencies
@@ -103,10 +108,27 @@ jobs:
             build-essential clang lld llvm pkg-config ninja-build ccache \
             patch curl wget ca-certificates xz-utils file \
             libvulkan1 libvulkan-dev vulkan-tools \
-            xvfb xauth
+            libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxrandr-dev \
+            libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-dri3-dev libxcb-present-dev libxcb-shm0-dev \
+            libxcb-sync-dev libxcb-xfixes0-dev libxcb-randr0-dev \
+            libxcb-render0-dev libxcb-glx0-dev libxdamage-dev libxcomposite-dev \
+            libwayland-dev libgtk-3-dev libdbus-glib-1-dev libasound2-dev \
+            libpulse-dev libdrm-dev libgbm-dev libegl-dev libgl-dev \
+            libffi-dev libxml2-utils zlib1g-dev xvfb xauth
 
       - name: Reject incomplete build recipe
         run: ./scripts/preflight.sh --for-build
+
+      - name: Restore Mozilla toolchain cache
+        id: mozbuild-cache
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .mozbuild
+          key: mozbuild-${{ runner.os }}-${{ hashFiles('mozconfig') }}
+          restore-keys: |
+            mozbuild-${{ runner.os }}-
 
       - name: Restore Firefox source cache
         id: source-cache
@@ -127,6 +149,14 @@ jobs:
           path: firefox-src
           key: ${{ steps.source-cache.outputs.cache-primary-key }}
 
+      - name: Save Mozilla toolchain cache
+        if: always() && steps.mozbuild-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .mozbuild
+          key: ${{ steps.mozbuild-cache.outputs.cache-primary-key }}
+
       - name: Restore ccache
         id: ccache-cache
         continue-on-error: true
@@ -140,7 +170,7 @@ jobs:
       - name: Configure ccache
         run: |
           ccache --zero-stats
-          ccache --max-size=8G
+          ccache --max-size=4G
 
       - name: Bootstrap Firefox toolchain
         run: |

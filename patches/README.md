@@ -2,14 +2,17 @@
 
 构建工作流在 `patches/*.patch` 为空时会主动拒绝完整构建。
 
-补丁按文件名排序后依次以 `patch --fuzz=0 -p1` 应用。建议命名：
+当前补丁按文件名排序后依次以 `patch --fuzz=0 -p1` 应用：
 
 ```text
-0001-angle-linux-arm64-gn.patch
-0002-gecko-angle-loader.patch
+0001-angle-linux-vulkan-build.patch
+0002-gecko-isolated-angle-loader.patch
 0003-webgl-angle-provider.patch
-0004-about-support-renderer.patch
 ```
+
+`0001` 还会新增 `gfx/angle/patches/0019-angle-linux-shared-library-suffix.patch`。
+该补丁在 ANGLE vendoring 时生效，使 Linux 构建产物使用
+`libEGL_angle.so` / `libGLESv2_angle.so`，避免覆盖系统 EGL/GLESv2。
 
 每个补丁必须包含：
 

@@ -29,6 +29,37 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$stage/firefox"
 cp -a "$DIST_DIR/." "$stage/firefox/"
+
+copy_angle_library() {
+  local name=$1
+  local found
+  found=$(find "$DIST_DIR" "$OBJ_DIR" \( -type f -o -type l \) \
+    -name "$name*" -print -quit 2>/dev/null || true)
+  if [[ -z "$found" ]]; then
+    echo "ERROR: built ANGLE library not found: $name" >&2
+    echo "The Firefox build did not produce the expected Linux ANGLE targets." >&2
+    exit 1
+  fi
+  echo "==> including $(basename -- "$found") as $name"
+  cp -L "$found" "$stage/firefox/$name"
+}
+copy_angle_library libEGL_angle.so
+copy_angle_library libGLESv2_angle.so
+
+cat > "$stage/firefox/firefox-angle" <<'LAUNCHER'
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+export MOZ_WEBGL_ANGLE=1
+export ANGLE_DEFAULT_PLATFORM=vulkan
+export LD_LIBRARY_PATH="$here${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [[ -z "${MOZ_X11_EGL:-}" ]]; then
+  export MOZ_X11_EGL=1
+fi
+exec "$here/firefox" "$@"
+LAUNCHER
+chmod +x "$stage/firefox/firefox-angle"
+
 cp "$ROOT_DIR/README.md" "$stage/README.md"
 if [[ -f "$ROOT_DIR/build/source-info.txt" ]]; then
   cp "$ROOT_DIR/build/source-info.txt" "$stage/source-info.txt"

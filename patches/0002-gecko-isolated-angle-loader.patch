@@ -1,0 +1,194 @@
+--- a/gfx/gl/GLDefs.h
++++ b/gfx/gl/GLDefs.h
+@@ -72,6 +72,9 @@
+ // EGL_ANGLE_platform_angle_opengl
+ #define LOCAL_EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE          0x320E
+ 
++// EGL_ANGLE_platform_angle_vulkan
++#define LOCAL_EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE            0x3450
++
+ // EGL_ANGLE_platform_angle_display_key
+ #define LOCAL_EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE            0x34DC
+ 
+--- a/gfx/gl/GLLibraryEGL.h
++++ b/gfx/gl/GLLibraryEGL.h
+@@ -154,6 +154,7 @@
+  private:
+   PRLibrary* mEGLLibrary = nullptr;
+   PRLibrary* mGLLibrary = nullptr;
++  bool mIsBundledANGLE = false;
+   bool mIsANGLE = false;
+   bool mIsD3DANGLE = false;
+   bool mIsMetalANGLE = false;
+@@ -166,6 +167,11 @@
+   // Return the default implementation, which may be bundled ANGLE.
+   // On Android, fall back to system EGL/GLES if ANGLE initialization fails.
+   static RefPtr<GLLibraryEGL> Get(nsACString* const out_failureId);
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_ANDROID)
++  // Return the bundled ANGLE EGL/GLES implementation independently of the
++  // default (native) EGL implementation used by WebRender.
++  static RefPtr<GLLibraryEGL> GetANGLE(nsACString* const out_failureId);
++#endif
+ #ifdef MOZ_WIDGET_ANDROID
+   // Return system EGL/GLES regardless of the default
+   // implementation.
+@@ -182,6 +188,7 @@
+ 
+   static StaticMutex sMutex;
+   static StaticRefPtr<GLLibraryEGL> sInstance MOZ_GUARDED_BY(sMutex);
++  static StaticRefPtr<GLLibraryEGL> sAngleInstance MOZ_GUARDED_BY(sMutex);
+   static StaticRefPtr<GLLibraryEGL> sNativeInstance MOZ_GUARDED_BY(sMutex);
+ 
+   enum class LibraryType { Default, Native, ANGLE };
+@@ -216,6 +223,7 @@
+     mAvailableExtensions[UnderlyingValue(aKnownExtension)] = false;
+   }
+ 
++  bool IsBundledANGLE() const { return mIsBundledANGLE; }
+   bool IsANGLE() const { return mIsANGLE; }
+   bool IsD3DANGLE() const { return mIsD3DANGLE; }
+   bool IsMetalANGLE() const { return mIsMetalANGLE; }
+--- a/gfx/gl/GLLibraryEGL.cpp
++++ b/gfx/gl/GLLibraryEGL.cpp
+@@ -51,6 +51,7 @@
+ 
+ StaticMutex GLLibraryEGL::sMutex;
+ StaticRefPtr<GLLibraryEGL> GLLibraryEGL::sInstance;
++StaticRefPtr<GLLibraryEGL> GLLibraryEGL::sAngleInstance;
+ StaticRefPtr<GLLibraryEGL> GLLibraryEGL::sNativeInstance;
+ 
+ // should match the order of EGLExtensions, and be null-terminated.
+@@ -543,6 +544,14 @@
+   return GetImpl(LibraryType::Default, out_failureId);
+ }
+ 
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_ANDROID)
++/* static */
++RefPtr<GLLibraryEGL> GLLibraryEGL::GetANGLE(
++    nsACString* const out_failureId) {
++  return GetImpl(LibraryType::ANGLE, out_failureId);
++}
++#endif
++
+ #ifdef MOZ_WIDGET_ANDROID
+ /* static */
+ RefPtr<GLLibraryEGL> GLLibraryEGL::GetNative(nsACString* const out_failureId) {
+@@ -580,6 +589,12 @@
+     return sInstance;
+   }
+ 
++  // Explicit ANGLE selection is isolated from the default library so WebRender
++  // can keep using native EGL while WebGL uses the bundled ANGLE Vulkan path.
++  if (type == LibraryType::ANGLE) {
++    return ensureInitialized(sAngleInstance, LibraryType::ANGLE);
++  }
++
+ #ifdef MOZ_WIDGET_ANDROID
+   if (type == LibraryType::Native || !gfx::gfxVars::UseWebRenderANGLE()) {
+     auto lib = ensureInitialized(sNativeInstance, LibraryType::Native);
+@@ -588,29 +603,29 @@
+     }
+     return lib;
+   }
++
+   // Preserve the backend decision through initialization, even if gfxVars
+   // changes before the library is loaded or its extensions are queried.
+-  type = LibraryType::ANGLE;
+-#endif
+-
+-  if (ensureInitialized(sInstance, type)) {
+-    return sInstance;
++  if (auto lib = ensureInitialized(sAngleInstance, LibraryType::ANGLE)) {
++    sInstance = lib;
++    return lib;
+   }
+ 
+-#ifdef MOZ_WIDGET_ANDROID
+   gfxCriticalNote << "Failed to initialize bundled ANGLE; using native EGL: "
+                   << nsCString(*out_failureId).get();
+ 
+   out_failureId->Truncate();
+   sInstance = ensureInitialized(sNativeInstance, LibraryType::Native);
+-#endif
+-
+   return sInstance;
++#else
++  return ensureInitialized(sInstance, type);
++#endif
+ }
+ 
+ /* static */ void GLLibraryEGL::Shutdown() {
+   StaticMutexAutoLock lock(sMutex);
+   sInstance = nullptr;
++  sAngleInstance = nullptr;
+   sNativeInstance = nullptr;
+ }
+ 
+@@ -619,6 +634,8 @@
+ 
+   mozilla::ScopedGfxFeatureReporter reporter("EGL");
+ 
++  mIsBundledANGLE = type == LibraryType::ANGLE;
++
+ #ifndef MOZ_WIDGET_ANDROID
+   // The explicit native entry point is currently implemented only for Android.
+   if (type == LibraryType::Native) {
+@@ -628,16 +645,20 @@
+   }
+ #else
+   MOZ_ASSERT(type != LibraryType::Default);
++#endif
++
++#if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_GTK)
+   const bool useANGLE = type == LibraryType::ANGLE;
+   if (useANGLE) {
+-    // Load the default ANGLE implementation as a matching EGL/GLES pair.
++    // Load the bundled ANGLE implementation as a matching EGL/GLES pair.
++    // The app's launcher places these libraries on LD_LIBRARY_PATH.
+     mGLLibrary = PR_LoadLibrary("libGLESv2_angle.so");
+     if (mGLLibrary) {
+       mEGLLibrary = PR_LoadLibrary("libEGL_angle.so");
+     }
+     if (!mEGLLibrary || !mGLLibrary) {
+       *out_failureId = "FEATURE_FAILURE_ANGLE_EGL_LOAD"_ns;
+-      gfxCriticalNote << "Failed to load ANGLE";
++      gfxCriticalNote << "Failed to load bundled ANGLE EGL/GLESv2";
+       return false;
+     }
+   }
+@@ -805,7 +826,7 @@
+   mIsGlANGLE =
+       IsExtensionSupported(EGLLibExtension::ANGLE_platform_angle_opengl);
+ 
+-#ifdef MOZ_WIDGET_ANDROID
++#if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_GTK)
+   if (useANGLE && !mIsANGLE) {
+     *out_failureId = "FEATURE_FAILURE_EGL_NOT_ANGLE"_ns;
+     return false;
+@@ -1097,6 +1118,26 @@
+   MOZ_ASSERT(!(aFlags.mForceAccel && aFlags.mForceSoftware),
+              "Cannot force accelerated and software display");
+ 
++#if defined(MOZ_WIDGET_GTK)
++  if (IsBundledANGLE()) {
++    // X11 + ANGLE Vulkan. Passing the X11 Display lets ANGLE select its VkXcb
++    // WSI, while the GL context itself remains headless for WebGL.
++    const EGLAttrib attrib_list[] = {
++        LOCAL_EGL_PLATFORM_ANGLE_TYPE_ANGLE,
++        LOCAL_EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE,
++        LOCAL_EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE,
++        LOCAL_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE,
++        LOCAL_EGL_NONE};
++    const EGLDisplay display = fGetPlatformDisplay(
++        LOCAL_EGL_PLATFORM_ANGLE_ANGLE, EGL_DEFAULT_DISPLAY, attrib_list);
++    if (display) {
++      ret = EglDisplay::Create(*this, display, false, aProofOfLock);
++    }
++    if (!ret && out_failureId->IsEmpty()) {
++      *out_failureId = "FEATURE_FAILURE_ANGLE_VULKAN_DISPLAY"_ns;
++    }
++  } else
++#endif
+   if (IsExtensionSupported(EGLLibExtension::ANGLE_platform_angle_d3d)) {
+     nsCString accelAngleFailureId;
+     bool accelAngleSupport = IsAccelAngleSupported(&accelAngleFailureId);
