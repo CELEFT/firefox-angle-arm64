@@ -1,4 +1,4 @@
-name: Build ANGLE (X11 + Wayland + Vulkan)
+name: Build ANGLE (X11 + Wayland + Vulkan + Clang 21)
 
 on:
   push:
@@ -7,24 +7,32 @@ on:
 
 jobs:
   build:
-    # Ubuntu 26.04 arm64 托管运行器（公开仓库免费）
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install system dependencies
+      - name: Install system dependencies (Clang 21 & Libraries)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            clang-21 llvm-21 lld-21 \
             git python3 python3-pip ninja-build pkg-config \
-            libvulkan-dev vulkan-headers \
+            libvulkan-dev \
             libx11-dev libxi-dev libxext-dev libxcb1-dev \
             libxcb-shm0-dev libxcb-randr0-dev libxrender-dev libxfixes-dev \
             libwayland-dev wayland-protocols \
             libdrm-dev libgbm-dev libudev-dev
+
+      - name: Set Clang 21 as default
+        run: |
+          sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-21 100
+          sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-21 100
+          sudo update-alternatives --install /usr/bin/ld ld /usr/bin/lld-21 100
+          echo "CC=clang" >> $GITHUB_ENV
+          echo "CXX=clang++" >> $GITHUB_ENV
 
       - name: Setup depot_tools
         run: |
@@ -36,7 +44,6 @@ jobs:
           mkdir -p ~/angle-build && cd ~/angle-build
           git clone --depth 1 https://chromium.googlesource.com/angle/angle.git
           cd angle
-          # 同步 ANGLE 的第三方依赖（glslang、SPIRV-Tools、vulkan-headers 等）
           gclient config --name . --unmanaged https://chromium.googlesource.com/angle/angle.git
           gclient sync --no-history --shallow
 
@@ -50,6 +57,9 @@ jobs:
             is_component_build = false
             symbol_level = 0
             dcheck_always_on = false
+
+            # 关键修复：使用系统普通 Clang 21，必须关闭 Chromium 专用插件
+            clang_use_chrome_plugins = false
 
             # 仅启用 Vulkan 后端
             angle_enable_vulkan = true
@@ -82,12 +92,11 @@ jobs:
           mkdir -p ~/angle-artifacts
           cp ~/angle-build/angle/out/Release/libEGL.so ~/angle-artifacts/
           cp ~/angle-build/angle/out/Release/libGLESv2.so ~/angle-artifacts/
-          # 可选：同时保留调试符号（如需要）
-          # cp ~/angle-build/angle/out/Release/*.so.debug ~/angle-artifacts/ 2>/dev/null || true
+          ls -lh ~/angle-artifacts/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: angle-arm64-linux-x11-wayland-vulkan
+          name: angle-arm64-linux-x11-wayland-vulkan-clang21
           path: ~/angle-artifacts/
           retention-days: 30
