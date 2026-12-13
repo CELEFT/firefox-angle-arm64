@@ -59,12 +59,23 @@ jobs:
             symbol_level = 0
             dcheck_always_on = false
 
-            # 关键修复：禁用 Chromium 预编译的 sysroot，使用系统自带的库
+            # ========== 环境与工具链修复 ==========
+            # 1. 禁用 Chromium 预编译的 sysroot，使用系统自带的库
             use_sysroot = false
-
-            # 关键修复：使用系统 Clang 21，必须关闭 Chromium 专用插件
+            
+            # 2. 强制使用系统路径下的 clang/clang++ (即 clang-21)
+            clang_base_path = "/usr/bin"
             clang_use_chrome_plugins = false
+            
+            # 3. 使用系统原生的未打包工具链 (unbundled toolchain)
+            #    绕过 ANGLE 默认拉取的 x86_64 交叉编译器导致的 "Exec format error"
+            custom_toolchain = "//build/toolchain/linux/unbundle:default"
+            host_toolchain = "//build/toolchain/linux/unbundle:default"
+            
+            # 4. 不使用自带的 libc++，改用系统标准库
+            use_custom_libcxx = false
 
+            # ========== ANGLE 构建特性 ==========
             # 仅启用 Vulkan 后端
             angle_enable_vulkan = true
             angle_enable_gl = false
