@@ -29,16 +29,60 @@ jobs:
 
       - name: Setup Clang 21 paths and missing runtimes
         run: |
+          # 将系统编译器设为默认，指向 LLVM 21
           sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-21 100
           sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-21 100
           sudo update-alternatives --install /usr/bin/ld ld /usr/bin/lld-21 100
           
+          # 修复 libclang_rt.builtins.a 路径预期问题
           sudo mkdir -p /usr/lib/llvm-21/lib/clang/21/lib/aarch64-unknown-linux-gnu
           sudo ln -sf /usr/lib/llvm-21/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64.a \
                       /usr/lib/llvm-21/lib/clang/21/lib/aarch64-unknown-linux-gnu/libclang_rt.builtins.a
           
           echo "CC=clang" >> $GITHUB_ENV
           echo "CXX=clang++" >> $GITHUB_ENV
+
+      - name: Setup Clang Wrapper (Filter unsupported flags)
+        run: |
+          # 将真实的 clang 重命名
+          sudo mv /usr/bin/clang /usr/bin/clang-real
+          sudo mv /usr/bin/clang++ /usr/bin/clang++-real
+
+          # 创建 clang Wrapper
+          sudo tee /usr/bin/clang << 'EOF'
+          #!/bin/bash
+          args=()
+          for arg in "$@"; do
+              case "$arg" in
+                  -fdiagnostics-show-inlining-chain|-fno-lifetime-dse|-fno-module-local-hints|-fsanitize-ignore-for-ubsan-feature=*|-fsanitize=array-bounds|-fsanitize-trap=array-bounds|-fsanitize=return|-fsanitize-trap=return|-fsanitize=unreachable|-fsanitize-trap=unreachable|-fcrash-diagnostics-dir=*|-Wa,--crel,--allow-experimental-crel)
+                      # 跳过这些 Clang 21 不支持的参数
+                      ;;
+                  *)
+                      args+=("$arg")
+                      ;;
+              esac
+          done
+          exec /usr/bin/clang-real "${args[@]}"
+          EOF
+          sudo chmod +x /usr/bin/clang
+
+          # 创建 clang++ Wrapper
+          sudo tee /usr/bin/clang++ << 'EOF'
+          #!/bin/bash
+          args=()
+          for arg in "$@"; do
+              case "$arg" in
+                  -fdiagnostics-show-inlining-chain|-fno-lifetime-dse|-fno-module-local-hints|-fsanitize-ignore-for-ubsan-feature=*|-fsanitize=array-bounds|-fsanitize-trap=array-bounds|-fsanitize=return|-fsanitize-trap=return|-fsanitize=unreachable|-fsanitize-trap=unreachable|-fcrash-diagnostics-dir=*|-Wa,--crel,--allow-experimental-crel)
+                      # 跳过这些 Clang 21 不支持的参数
+                      ;;
+                  *)
+                      args+=("$arg")
+                      ;;
+              esac
+          done
+          exec /usr/bin/clang++-real "${args[@]}"
+          EOF
+          sudo chmod +x /usr/bin/clang++
 
       - name: Setup depot_tools
         run: |
@@ -50,18 +94,6 @@ jobs:
           mkdir -p ~/angle-build && cd ~/angle-build
           gclient config --name angle --unmanaged https://chromium.googlesource.com/angle/angle.git
           gclient sync --no-history --shallow
-
-      - name: Patch build config for Clang 21
-        run: |
-          cd ~/angle-build/angle
-          # 移除系统 Clang 21 不支持的专属高版本编译选项
-          sed -i 's/-fdiagnostics-show-inlining-chain//g' build/config/compiler/BUILD.gn
-          sed -i 's/-fno-module-local-hints//g' build/config/compiler/BUILD.gn
-          sed -i 's/-fno-lifetime-dse//g' build/config/compiler/BUILD.gn
-          sed -i 's/-fsanitize-ignore-for-ubsan-feature=[a-z-]*//g' build/config/compiler/BUILD.gn
-          sed -i 's/-fcrash-diagnostics-dir=..\/clang-crashreports//g' build/config/compiler/BUILD.gn
-          sed -i 's/-Wa,--crel,--allow-experimental-crel//g' build/config/compiler/BUILD.gn
-          true # 确保即使 sed 没匹配到也不会中断流程
 
       - name: Generate GN build files
         run: |
@@ -83,12 +115,6 @@ jobs:
             custom_toolchain = "//build/toolchain/linux/unbundle:default"
             host_toolchain = "//build/toolchain/linux/unbundle:default"
             use_custom_libcxx = false
-            
-            # 关闭 UBSan 等特殊检查，避免产生复杂的编译参数
-            is_ubsan = false
-            is_ubsan_vptr = false
-            is_ubsan_security = false
-            disable_lifetime_dse = false
 
             # ========== ANGLE 构建特性 ==========
             angle_enable_vulkan = true
