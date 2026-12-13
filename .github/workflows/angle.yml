@@ -1,12 +1,106 @@
-- name: Install system dependencies (Clang 21 & Libraries)
-  run: |
-    sudo apt-get update
-    sudo apt-get install -y \
-      clang-21 llvm-21 lld-21 \
-      git python3 python3-pip ninja-build pkg-config \
-      libglib2.0-dev libdbus-1-dev \
-      libvulkan-dev \
-      libx11-dev libxi-dev libxext-dev libxcb1-dev \
-      libxcb-shm0-dev libxcb-randr0-dev libxrender-dev libxfixes-dev \
-      libwayland-dev wayland-protocols \
-      libdrm-dev libgbm-dev libudev-dev
+name: Build ANGLE (X11 + Wayland + Vulkan + Clang 21)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:  # 允许在 GitHub Actions 页面手动触发
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (Clang 21 & Libraries)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang-21 llvm-21 lld-21 \
+            git python3 python3-pip ninja-build pkg-config \
+            libglib2.0-dev libdbus-1-dev \
+            libvulkan-dev \
+            libx11-dev libxi-dev libxext-dev libxcb1-dev \
+            libxcb-shm0-dev libxcb-randr0-dev libxrender-dev libxfixes-dev \
+            libwayland-dev wayland-protocols \
+            libdrm-dev libgbm-dev libudev-dev
+
+      - name: Set Clang 21 as default
+        run: |
+          sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-21 100
+          sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-21 100
+          sudo update-alternatives --install /usr/bin/ld ld /usr/bin/lld-21 100
+          echo "CC=clang" >> $GITHUB_ENV
+          echo "CXX=clang++" >> $GITHUB_ENV
+
+      - name: Setup depot_tools
+        run: |
+          git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git ~/depot_tools
+          echo "$HOME/depot_tools" >> $GITHUB_PATH
+
+      - name: Fetch ANGLE source & dependencies
+        run: |
+          mkdir -p ~/angle-build && cd ~/angle-build
+          # 使用 gclient 直接拉取，指定目录名为 angle
+          gclient config --name angle --unmanaged https://chromium.googlesource.com/angle/angle.git
+          # 同步代码和所有第三方依赖 (third_party)
+          gclient sync --no-history --shallow
+
+      - name: Generate GN build files
+        run: |
+          cd ~/angle-build/angle
+          gn gen out/Release --args='
+            target_os = "linux"
+            target_cpu = "arm64"
+            is_debug = false
+            is_component_build = false
+            symbol_level = 0
+            dcheck_always_on = false
+
+            # 关键修复：禁用 Chromium 预编译的 sysroot，使用系统自带的库
+            use_sysroot = false
+
+            # 关键修复：使用系统 Clang 21，必须关闭 Chromium 专用插件
+            clang_use_chrome_plugins = false
+
+            # 仅启用 Vulkan 后端
+            angle_enable_vulkan = true
+            angle_enable_gl = false
+            angle_enable_d3d9 = false
+            angle_enable_d3d11 = false
+            angle_enable_metal = false
+            angle_enable_null = false
+
+            # 同时支持 X11 和 Wayland
+            angle_use_x11 = true
+            angle_use_wayland = true
+
+            # Vulkan 显示支持
+            angle_use_vulkan_display = true
+
+            # 不构建测试和示例，加速编译
+            angle_build_all = false
+            angle_build_tests = false
+            angle_build_samples = false
+          '
+
+      - name: Build ANGLE
+        run: |
+          cd ~/angle-build/angle
+          ninja -C out/Release
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p ~/angle-artifacts
+          cp ~/angle-build/angle/out/Release/libEGL.so ~/angle-artifacts/
+          cp ~/angle-build/angle/out/Release/libGLESv2.so ~/angle-artifacts/
+          ls -lh ~/angle-artifacts/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: angle-arm64-linux-x11-wayland-vulkan-clang21
+          path: ~/angle-artifacts/
+          retention-days: 30
