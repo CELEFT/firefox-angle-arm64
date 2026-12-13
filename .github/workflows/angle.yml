@@ -3,7 +3,7 @@ name: Build ANGLE (X11 + Wayland + Vulkan + Clang 21)
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch:  # 允许在 GitHub Actions 页面手动触发
+  workflow_dispatch:
 
 jobs:
   build:
@@ -14,11 +14,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install system dependencies (Clang 21 & Libraries)
+      - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            clang-21 llvm-21 lld-21 \
+            clang-21 llvm-21 lld-21 libclang-rt-21-dev \
             git python3 python3-pip ninja-build pkg-config \
             libglib2.0-dev libdbus-1-dev \
             libvulkan-dev \
@@ -27,11 +27,19 @@ jobs:
             libwayland-dev wayland-protocols \
             libdrm-dev libgbm-dev libudev-dev
 
-      - name: Set Clang 21 as default
+      - name: Setup Clang 21 paths and missing runtimes
         run: |
+          # 1. 将系统编译器设为默认
           sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-21 100
           sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-21 100
           sudo update-alternatives --install /usr/bin/ld ld /usr/bin/lld-21 100
+          
+          # 2. 修复 Chromium 构建脚本对 libclang_rt.builtins.a 路径的预期
+          # Ubuntu 下实际文件名是 libclang_rt.builtins-aarch64.a，且放在 linux 目录下
+          sudo mkdir -p /usr/lib/llvm-21/lib/clang/21/lib/aarch64-unknown-linux-gnu
+          sudo ln -sf /usr/lib/llvm-21/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64.a \
+                      /usr/lib/llvm-21/lib/clang/21/lib/aarch64-unknown-linux-gnu/libclang_rt.builtins.a
+          
           echo "CC=clang" >> $GITHUB_ENV
           echo "CXX=clang++" >> $GITHUB_ENV
 
@@ -43,9 +51,7 @@ jobs:
       - name: Fetch ANGLE source & dependencies
         run: |
           mkdir -p ~/angle-build && cd ~/angle-build
-          # 使用 gclient 直接拉取，指定目录名为 angle
           gclient config --name angle --unmanaged https://chromium.googlesource.com/angle/angle.git
-          # 同步代码和所有第三方依赖 (third_party)
           gclient sync --no-history --shallow
 
       - name: Generate GN build files
@@ -60,23 +66,21 @@ jobs:
             dcheck_always_on = false
 
             # ========== 环境与工具链修复 ==========
-            # 1. 禁用 Chromium 预编译的 sysroot，使用系统自带的库
             use_sysroot = false
             
-            # 2. 强制使用系统路径下的 clang/clang++ (即 clang-21)
-            clang_base_path = "/usr/bin"
+            # 指向系统的 LLVM 安装目录，并强制指定版本号
+            clang_base_path = "/usr/lib/llvm-21"
+            clang_version = "21"
             clang_use_chrome_plugins = false
             
-            # 3. 使用系统原生的未打包工具链 (unbundled toolchain)
-            #    绕过 ANGLE 默认拉取的 x86_64 交叉编译器导致的 "Exec format error"
+            # 使用系统原生的未打包工具链
             custom_toolchain = "//build/toolchain/linux/unbundle:default"
             host_toolchain = "//build/toolchain/linux/unbundle:default"
             
-            # 4. 不使用自带的 libc++，改用系统标准库
+            # 不使用自带的 libc++
             use_custom_libcxx = false
 
             # ========== ANGLE 构建特性 ==========
-            # 仅启用 Vulkan 后端
             angle_enable_vulkan = true
             angle_enable_gl = false
             angle_enable_d3d9 = false
@@ -84,14 +88,10 @@ jobs:
             angle_enable_metal = false
             angle_enable_null = false
 
-            # 同时支持 X11 和 Wayland
             angle_use_x11 = true
             angle_use_wayland = true
-
-            # Vulkan 显示支持
             angle_use_vulkan_display = true
 
-            # 不构建测试和示例，加速编译
             angle_build_all = false
             angle_build_tests = false
             angle_build_samples = false
