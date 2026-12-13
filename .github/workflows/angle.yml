@@ -3,7 +3,7 @@ name: Build ANGLE (X11 + Wayland + Vulkan + Clang 21)
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch:  # 允许在 GitHub Actions 页面手动触发
+  workflow_dispatch:
 
 jobs:
   build:
@@ -42,9 +42,7 @@ jobs:
       - name: Fetch ANGLE source & dependencies
         run: |
           mkdir -p ~/angle-build && cd ~/angle-build
-          # 使用 gclient 直接拉取，指定目录名为 angle
           gclient config --name angle --unmanaged https://chromium.googlesource.com/angle/angle.git
-          # 同步代码和所有第三方依赖 (third_party)
           gclient sync --no-history --shallow
 
       - name: Generate GN build files
@@ -58,7 +56,10 @@ jobs:
             symbol_level = 0
             dcheck_always_on = false
 
-            # 使用系统普通 Clang 21，必须关闭 Chromium 专用插件
+            # 修复缺失 sysroot 的问题
+            use_sysroot = false
+
+            # 使用系统普通 Clang 21，关闭 Chromium 专用插件
             clang_use_chrome_plugins = false
 
             # 仅启用 Vulkan 后端
